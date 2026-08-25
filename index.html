@@ -361,11 +361,20 @@ td {
 }
 
 .modal-content {
-  width: 400px;
+  width: 420px;
 
   padding: 25px;
 
   border-radius: 18px;
+}
+
+.form-linha {
+  display: flex;
+  gap: 10px;
+}
+
+.form-linha input {
+  margin: 5px 0;
 }
 
 /* =========================
@@ -660,6 +669,12 @@ td {
         <option>Consultoria</option>
         <option>Outros</option>
       </select>
+
+      <div class="form-linha">
+        <input id="cidade" placeholder="Cidade" style="flex:1;">
+        <input id="estado" placeholder="Estado" style="flex:1;">
+      </div>
+
       <input id="valor" type="number" placeholder="Valor">
       <input id="data_entrega" type="date">
 
@@ -715,7 +730,7 @@ td {
 
 <!-- 🔎 FILTROS -->
 <div class="filtros">
-  <input id="busca" placeholder="🔍 Buscar cliente ou serviço">
+  <input id="busca" placeholder="🔍 Buscar cliente, serviço, cidade ou estado">
 
   <select id="filtroStatus">
     <option value="">Todos Status</option>
@@ -743,6 +758,8 @@ td {
     <tr>
       <th onclick="ordenar('nome')">Nome</th>
       <th onclick="ordenar('servico')">Serviço</th>
+      <th onclick="ordenar('cidade')">Cidade</th>
+      <th onclick="ordenar('estado')">Estado</th>
       <th onclick="ordenar('valor')">Valor</th>
       <th onclick="ordenar('data_entrega')">Data</th>
       <th>Descrição</th>
@@ -863,6 +880,10 @@ async function enviarOS(id) {
             telefone,
             servico:
               data.servico,
+            cidade:
+              data.cidade || "",
+            estado:
+              data.estado || "",
             valor:
               data.valor,
             status:
@@ -906,9 +927,9 @@ async function carregarDados() {
     .order(colunaAtual, { ascending: ordemAsc })
     .range(inicioRange, fimRange);
 
-  const busca = document.getElementById("busca").value;
+  const busca = document.getElementById("busca").value.trim().toLowerCase();
   if (busca) {
-    query = query.or(`nome.ilike.%${busca}%,servico.ilike.%${busca}%`);
+    query = query.or(`nome.ilike.%${busca}%,servico.ilike.%${busca}%,cidade.ilike.%${busca}%,estado.ilike.%${busca}%`);
   }
   const status = document.getElementById("filtroStatus").value;
   const inicio = document.getElementById("dataInicio").value;
@@ -926,10 +947,13 @@ async function carregarDados() {
   const cards = document.getElementById("cardsOS");
   cards.innerHTML = "";
 
-  data
+  (data || [])
     .filter(item =>
+      !busca ||
       item.nome?.toLowerCase().includes(busca) ||
-      item.servico?.toLowerCase().includes(busca)
+      item.servico?.toLowerCase().includes(busca) ||
+      item.cidade?.toLowerCase().includes(busca) ||
+      item.estado?.toLowerCase().includes(busca)
     )
     .forEach(item => {
       const st = item.status || "Em andamento";
@@ -941,8 +965,10 @@ async function carregarDados() {
 
       tabela.innerHTML += `
         <tr style="${atrasado ? 'background:#7f1d1d;' : ''}">
-          <td>${item.nome}</td>
-          <td>${item.servico}</td>
+          <td>${item.nome || '-'}</td>
+          <td>${item.servico || '-'}</td>
+          <td>${item.cidade || '-'}</td>
+          <td>${item.estado || '-'}</td>
           <td>${formatarMoeda(item.valor)}</td>
           <td>${formatarData(item.data_entrega)}</td>
           <td title="${item.obs || ''}">
@@ -1008,6 +1034,10 @@ async function carregarDados() {
 
           <div class="info">🔧 ${item.servico || '-'}</div>
 
+          ${(item.cidade || item.estado) ? `
+          <div class="info">📍 ${item.cidade || '-'}${item.estado ? ' / ' + item.estado : ''}</div>
+          ` : ''}
+
           ${item.obs ? `
           <div class="info">
             📝 ${item.obs}
@@ -1061,9 +1091,9 @@ async function carregarDados() {
 
   
   document.getElementById("infoPagina").innerText = `Página ${paginaAtual}`;
-  document.getElementById("totalOS").innerText = data.length;
+  document.getElementById("totalOS").innerText = (data || []).length;
 
-  gerarGrafico(data);
+  gerarGrafico(data || []);
   carregarTotais();
   
 }
@@ -1166,6 +1196,8 @@ document.getElementById("formOS").addEventListener("submit", async e => {
   const payload = {
     nome: nomeCliente,
     servico: servico.value,
+    cidade: cidade.value.trim(),
+    estado: estado.value.trim(),
     valor: valor.value,
     status: status.value,
     data_entrega: data_entrega.value,
@@ -1189,16 +1221,15 @@ document.getElementById("formOS").addEventListener("submit", async e => {
       document.getElementById("tituloModal").innerText = "➕ Nova Ordem de Serviço";
     } else {
       const grupo = crypto.randomUUID();
-      const { error } = await client
-        .from("ordens_servico")
-        const recorrenteAtivo =
-            recorrente.checked;
+      const recorrenteAtivo = recorrente.checked;
 
         if(!recorrenteAtivo){
 
-            await client
+            const { error } = await client
                 .from("ordens_servico")
                 .insert([payload]);
+
+            if (error && error.message) throw error;
 
         }
         else{
@@ -1251,14 +1282,13 @@ document.getElementById("formOS").addEventListener("submit", async e => {
 
             }
 
-            await client
+            const { error } = await client
                 .from("ordens_servico")
                 .insert(lista);
 
-        }
+            if (error && error.message) throw error;
 
-      if (error && error.message)
-        throw error;
+        }
 
       // 🔥 atualiza CRM automaticamente
       if (leadId) {
@@ -1277,7 +1307,7 @@ document.getElementById("formOS").addEventListener("submit", async e => {
     }
 
     formOS.reset();
-    carregarDados(); // 🔥 sem await
+    carregarDados();
     fecharModal();
 
   } catch (err) {
@@ -1389,7 +1419,7 @@ function gerarGrafico(data) {
   const faturado = {};
   const pendente = {};
 
-  data.forEach(item => {
+  (data || []).forEach(item => {
     if (!item.data_entrega) return;
 
     const dataObj = new Date(item.data_entrega);
@@ -1488,11 +1518,13 @@ async function editarOS(id) {
   if (!data) return;
 
   // 🧠 Preenche os campos
-  nome.value = data.nome;
-  servico.value = data.servico;
-  valor.value = data.valor;
-  status.value = data.status;
-  data_entrega.value = data.data_entrega;
+  nome.value = data.nome || "";
+  servico.value = data.servico || "";
+  cidade.value = data.cidade || "";
+  estado.value = data.estado || "";
+  valor.value = data.valor || "";
+  status.value = data.status || "Em andamento";
+  data_entrega.value = data.data_entrega || "";
   obs.value = data.obs || "";
 
   editandoId = id;
@@ -1501,14 +1533,13 @@ async function editarOS(id) {
   document.getElementById("tituloModal").innerText = "✏️ Editando Ordem de Serviço";
   document.getElementById("erroForm").style.display = "none";
 
-  // 🔥 ESSA LINHA QUE FALTAVA
   abrirModal();
 }
 
 function cancelarEdicao() {
   editandoId = null;
   formOS.reset();
-  document.querySelector(".nova-os h2").innerText = "➕ Nova Ordem de Serviço";
+  document.getElementById("tituloModal").innerText = "➕ Nova Ordem de Serviço";
 }
 
 function abrirModal() {
@@ -1576,7 +1607,7 @@ async function carregarTotais() {
   let faturado = 0;
   let aReceber = 0;
 
-  data.forEach(item => {
+  (data || []).forEach(item => {
     const valor = Number(item.valor || 0);
     total += valor;
 
@@ -1584,7 +1615,7 @@ async function carregarTotais() {
     else aReceber += valor;
   });
 
-  document.getElementById("totalOS").innerText = data.length;
+  document.getElementById("totalOS").innerText = (data || []).length;
   document.getElementById("totalValor").innerText = formatarMoeda(total);
   document.getElementById("faturado").innerText = formatarMoeda(faturado);
   document.getElementById("aReceber").innerText = formatarMoeda(aReceber);
